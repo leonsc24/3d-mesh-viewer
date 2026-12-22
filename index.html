@@ -15,9 +15,15 @@
         .ui-btn { pointer-events: auto; background: rgba(24, 24, 27, 0.85); backdrop-filter: blur(8px); color: #fff; border: 1px solid rgba(255,255,255,0.15); padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
         .ui-btn:active { background: #3b82f6; }
         #file-input { display: none; }
-        #gizmo-toggle { position: absolute; right:12px; top:54px; z-index:11; min-height:38px; }
-        #gizmo-toggle.active { background:#2563eb; border-color:#60a5fa; }
-        #gizmo-toggle:disabled { opacity:.45; }
+        #snap-toggle { position: absolute; right:12px; top:54px; z-index:11; min-height:38px; }
+        #snap-toggle.active { background:#2563eb; border-color:#60a5fa; }
+        #snap-toggle:disabled { opacity:.45; }
+        #snap-preset, #snap-custom-input { min-height:36px; font-size:14px; touch-action:manipulation; }
+        #snap-custom-input { background:#27272a; color:#fff; border:1px solid #3f3f46; border-radius:6px; padding:6px 8px; width:100%; min-width:0; flex:1; }
+        #snap-custom-apply { flex:0 0 auto; min-height:36px; padding:8px 12px; }
+        #snap-settings-note { color:#9ca3af; font-size:11px; line-height:1.4; }
+        #snap-custom-row[hidden] { display:none; }
+        #snap-custom-error { color:#fca5a5; font-size:11px; }
         #gizmo-hint { position:absolute; top:100px; right:12px; z-index:10; font-size:11px; color:#d4d4d8; background:rgba(24,24,27,.86); padding:6px 9px; border-radius:6px; pointer-events:none; display:none; }
         #canvas-container canvas { touch-action:none !important; }
         #options-drawer { position: absolute; top: 52px; left: 12px; z-index: 10; width: 280px; max-width: calc(100vw - 24px); background: rgba(18, 18, 20, 0.92); backdrop-filter: blur(12px); border-radius: 10px; padding: 12px; display: none; flex-direction: column; gap: 8px; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 8px 24px rgba(0,0,0,0.6); max-height: calc(100vh - 120px); overflow-y: auto; }
@@ -54,8 +60,8 @@
         <input type="file" id="file-input" accept="*/*">
         <button class="ui-btn" id="menu-toggle-btn">⚙️ Menu</button>
     </div>
-    <button class="ui-btn" id="gizmo-toggle" disabled aria-pressed="false">⟳ Gizmo: Off</button>
-    <div id="gizmo-hint">90° snap · Drag a ring</div>
+    <button class="ui-btn" id="snap-toggle" disabled aria-pressed="false">🧲 Snap: Off</button>
+    <div id="gizmo-hint" aria-hidden="true">Free rotation · Drag gizmo</div>
     <div id="options-drawer">
         <div class="row-group">
             <label>MATERIAL</label>
@@ -84,7 +90,24 @@
             <button class="view-btn" id="view-left">Left</button><button class="view-btn" id="view-right">Right</button>
             <button class="view-btn" id="view-top">Top</button><button class="view-btn" id="view-bottom">Bottom</button>
         </div>
-        <div style="font-size: 10px; font-weight: bold; color: #9ca3af; margin-top: 8px;">MODEL ROTATION · 90° SNAP</div>
+        <div style="font-size: 10px; font-weight: bold; color: #9ca3af; margin-top: 8px;">ROTATION SNAP</div>
+        <div class="row-group">
+            <label for="snap-preset">SNAP ANGLE</label>
+            <select id="snap-preset" class="compact-input">
+                <option value="15">15°</option>
+                <option value="45">45°</option>
+                <option value="90" selected>90°</option>
+                <option value="custom">Custom angle</option>
+            </select>
+        </div>
+        <div class="row-group" id="snap-custom-row" hidden>
+            <label for="snap-custom-input">DEGREES</label>
+            <input id="snap-custom-input" type="number" inputmode="decimal" min="0.1" max="180" step="any" value="30" aria-describedby="snap-custom-error">
+            <button class="ui-btn" id="snap-custom-apply" type="button">Apply</button>
+        </div>
+        <div id="snap-custom-error" role="status" hidden></div>
+        <div id="snap-settings-note">Snap is off. Drag the rings or center freely.</div>
+        <div style="font-size: 10px; font-weight: bold; color: #9ca3af; margin-top: 8px;">QUICK MODEL ROTATION · 90°</div>
         <div class="rotation-grid">
             <span class="axis-label" style="color:#f87171">X</span>
             <button class="view-btn rotation-btn" data-axis="x" data-step="-1" disabled aria-label="Rotate model minus 90 degrees around X">−90°</button>
@@ -121,7 +144,7 @@
         if (gizmo) {
             gizmo.setMode("rotate");
             gizmo.setSpace("world");
-            gizmo.setRotationSnap(Math.PI / 2);
+            gizmo.setRotationSnap(null);
             gizmo.setSize(1.55 * Math.min(1, window.innerWidth / window.innerHeight * 1.65));
             gizmo.enabled = false;
             scene.add(gizmo);
@@ -219,29 +242,79 @@
         };
         const rotationButtons = document.querySelectorAll(".rotation-btn");
         const rotationReset = document.getElementById("rotation-reset-btn");
-        const gizmoToggle = document.getElementById("gizmo-toggle");
+        const snapToggle = document.getElementById("snap-toggle");
         const gizmoHint = document.getElementById("gizmo-hint");
-        let gizmoRequested = false;
+        const snapPreset = document.getElementById("snap-preset");
+        const customRow = document.getElementById("snap-custom-row");
+        const customInput = document.getElementById("snap-custom-input");
+        const customApply = document.getElementById("snap-custom-apply");
+        const customError = document.getElementById("snap-custom-error");
+        const snapNote = document.getElementById("snap-settings-note");
+        let snapEnabled = false;
+        let snapDegrees = 90;
+        let customDegrees = 30;
+        function formatDegrees(value) { return String(Number(value.toFixed(3))); }
+        function idleGizmoHint() {
+            return snapEnabled ? `${formatDegrees(snapDegrees)}° snap · Drag gizmo` : "Free rotation · Drag gizmo";
+        }
+        function syncSnap() {
+            if (gizmo) gizmo.setRotationSnap(snapEnabled ? THREE.MathUtils.degToRad(snapDegrees) : null);
+            snapToggle.classList.toggle("active", snapEnabled);
+            snapToggle.setAttribute("aria-pressed", String(snapEnabled));
+            snapToggle.textContent = !gizmo ? "Gizmo unavailable" : snapEnabled ? `🧲 Snap: On (${formatDegrees(snapDegrees)}°)` : "🧲 Snap: Off";
+            snapToggle.disabled = !gizmo || !!gizmo.dragging;
+            gizmoHint.textContent = idleGizmoHint();
+            snapNote.textContent = snapEnabled ? `Rotation snaps in ${formatDegrees(snapDegrees)}° increments.` : `Free rotation. Selected snap angle: ${formatDegrees(snapDegrees)}°.`;
+        }
         function syncGizmo() {
-            const active = !!(gizmo && savedObjectGroup && gizmoRequested);
+            const active = !!(gizmo && savedObjectGroup);
             if (gizmo) {
-                if (active) gizmo.attach(savedObjectGroup);
-                else gizmo.detach();
+                if (active && gizmo.object !== savedObjectGroup) gizmo.attach(savedObjectGroup);
+                else if (!active) gizmo.detach();
                 gizmo.enabled = active;
             }
-            gizmoToggle.disabled = !gizmo || !savedObjectGroup;
-            gizmoToggle.classList.toggle("active", active);
-            gizmoToggle.setAttribute("aria-pressed", String(active));
-            gizmoToggle.textContent = !gizmo ? "Gizmo unavailable" : "⟳ Gizmo: " + (active ? "On" : "Off");
             gizmoHint.style.display = active ? "block" : "none";
-            gizmoHint.textContent = "90° snap · Drag a ring";
+            syncSnap();
         }
-        gizmoToggle.addEventListener("click", () => {
-            if (!savedObjectGroup || !gizmo || gizmo.dragging) return;
-            gizmoRequested = !gizmoRequested;
-            syncGizmo();
-            document.getElementById("options-drawer").style.display = "none";
+        snapToggle.addEventListener("click", () => {
+            if (!gizmo || gizmo.dragging) return;
+            snapEnabled = !snapEnabled;
+            syncSnap();
         });
+        function clearCustomError() {
+            customError.hidden = true;
+            customInput.removeAttribute("aria-invalid");
+        }
+        snapPreset.addEventListener("change", () => {
+            if (gizmo && gizmo.dragging) return;
+            const custom = snapPreset.value === "custom";
+            customRow.hidden = !custom;
+            clearCustomError();
+            if (custom) customInput.value = String(customDegrees);
+            snapDegrees = custom ? customDegrees : Number(snapPreset.value);
+            syncSnap();
+        });
+        function applyCustomAngle() {
+            if (gizmo && gizmo.dragging) return;
+            const n = customInput.valueAsNumber;
+            if (!Number.isFinite(n) || n < 0.1 || n > 180) {
+                customError.textContent = "Enter an angle from 0.1° to 180°.";
+                customError.hidden = false;
+                customInput.setAttribute("aria-invalid", "true");
+                return;
+            }
+            customDegrees = Math.round(n * 1000) / 1000;
+            snapDegrees = customDegrees;
+            customInput.value = String(customDegrees);
+            clearCustomError();
+            syncSnap();
+        }
+        customApply.addEventListener("click", applyCustomAngle);
+        customInput.addEventListener("keydown", event => {
+            if (event.key === "Enter") { event.preventDefault(); applyCustomAngle(); customInput.blur(); }
+        });
+        customInput.addEventListener("input", clearCustomError);
+        syncSnap();
         function setRotationEnabled(enabled) {
             rotationButtons.forEach(button => { button.disabled = !enabled; });
             rotationReset.disabled = !enabled;
@@ -276,7 +349,10 @@
         if (gizmo) {
             gizmo.addEventListener("dragging-changed", event => {
                 controls.enabled = !event.value;
-                gizmoToggle.disabled = event.value;
+                snapToggle.disabled = event.value;
+                snapPreset.disabled = event.value;
+                customInput.disabled = event.value;
+                customApply.disabled = event.value;
                 if (event.value) {
                     // Flush pending camera damping before a model rotation.
                     const damping = controls.enableDamping;
@@ -285,12 +361,15 @@
                     controls.enableDamping = damping;
                 } else {
                     refreshModelBounds();
-                    gizmoHint.textContent = "90° snap · Drag a ring";
+                    syncSnap();
                 }
             });
             gizmo.addEventListener("objectChange", () => {
-                const deg = Math.round(THREE.MathUtils.radToDeg(gizmo.rotationAngle));
-                gizmoHint.textContent = `${gizmo.axis || ""} · ${deg}°`;
+                const deg = THREE.MathUtils.radToDeg(gizmo.rotationAngle);
+                if (Number.isFinite(deg)) {
+                    const axis = gizmo.axis === "XYZE" ? "Free axis" : gizmo.axis === "E" ? "Screen axis" : gizmo.axis || "Rotation";
+                    gizmoHint.textContent = `${axis} · ${formatDegrees(Math.round(deg * 10) / 10)}°`;
+                }
                 // Update the cage only on release to minimize per-frame work.
             });
             document.addEventListener("pointercancel", () => {
