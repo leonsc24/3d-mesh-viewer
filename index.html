@@ -25,7 +25,7 @@
         .view-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
         .view-btn { background: #27272a; border: 1px solid #3f3f46; color: #d4d4d8; font-size: 10px; padding: 6px; border-radius: 5px; cursor: pointer; text-align: center; }
         .view-btn:active { background: #2563eb; color: #fff; }
-        #info-card { position: absolute; bottom: 12px; left: 12px; z-index: 10; background: rgba(18, 18, 20, 0.85); backdrop-filter: blur(8px); padding: 8px 12px; border-radius: 8px; font-size: 11px; border: 1px solid rgba(255,255,255,0.1); display: none; max-width: calc(100vw - 24px); }
+        #info-card { position: absolute; bottom: 12px; left: 12px; z-index: 10; background: rgba(18, 18, 20, 0.85); backdrop-filter: blur(8px); padding: 8px 12px; border-radius: 8px; font-size: 11px; border: 1px solid rgba(255,255,255,0.1); display: none; max-width: calc(100vw - 24px); overflow-wrap: anywhere; }
         #bbox-card { position: absolute; bottom: 60px; left: 12px; z-index: 10; background: rgba(6, 78, 59, 0.85); backdrop-filter: blur(8px); padding: 8px 12px; border-radius: 8px; font-size: 11px; border: 1px solid rgba(16, 185, 129, 0.3); color: #34d399; display: none; }
         #loading-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 30; text-align: center; }
         .spinner { width: 36px; height: 36px; border: 3px solid #333; border-top: 3px solid #3b82f6; border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 10px; }
@@ -39,8 +39,8 @@
 </head>
 <body>
     <div id="top-bar">
-        <label class="ui-btn" for="file-input">📁 Open File / ZIP</label>
-      <input type="file" id="file-input" accept="*/*">
+        <label class="ui-btn" for="file-input">📁 Open File / ZIP / RAR</label>
+        <input type="file" id="file-input" accept="*/*">
         <button class="ui-btn" id="menu-toggle-btn">⚙️ Menu</button>
     </div>
     <div id="options-drawer">
@@ -54,10 +54,7 @@
                 <option value="wireframe">Wireframe</option>
             </select>
         </div>
-        <div class="row-group">
-            <label>SHIMMER TINT</label>
-            <input type="color" id="color-picker" value="#385290">
-        </div>
+        <div class="row-group"><label>SHIMMER TINT</label><input type="color" id="color-picker" value="#385290"></div>
         <div class="row-group">
             <button class="btn-toggle active" id="grid-toggle-btn">Floor Grid: On</button>
             <button class="btn-toggle" id="bbox-toggle-btn">Box Cage: Off</button>
@@ -65,25 +62,20 @@
         <div class="row-group" id="unit-selector-row" style="display:none;">
             <label>UNIT</label>
             <select id="unit-select" class="compact-input">
-                <option value="mm">Millimeters (mm)</option>
-                <option value="cm">Centimeters (cm)</option>
-                <option value="in">Inches (in)</option>
+                <option value="mm">Millimeters (mm)</option><option value="cm">Centimeters (cm)</option><option value="in">Inches (in)</option>
             </select>
         </div>
         <div style="font-size: 10px; font-weight: bold; color: #6b7280; margin-top: 4px;">QUICK CAMERA VIEWS</div>
         <div class="view-grid">
-            <button class="view-btn" id="view-front">Front</button>
-            <button class="view-btn" id="view-back">Back</button>
-            <button class="view-btn" id="view-left">Left</button>
-            <button class="view-btn" id="view-right">Right</button>
-            <button class="view-btn" id="view-top">Top</button>
-            <button class="view-btn" id="view-bottom">Bottom</button>
+            <button class="view-btn" id="view-front">Front</button><button class="view-btn" id="view-back">Back</button>
+            <button class="view-btn" id="view-left">Left</button><button class="view-btn" id="view-right">Right</button>
+            <button class="view-btn" id="view-top">Top</button><button class="view-btn" id="view-bottom">Bottom</button>
         </div>
         <button class="ui-btn" id="autocenter-btn" style="background:#2563eb; text-align:center; margin-top:4px;">🎯 Auto-Center & Fit</button>
     </div>
     <div id="bbox-card"><div id="dim-x"><b>W:</b> -</div><div id="dim-y"><b>H:</b> -</div><div id="dim-z"><b>D:</b> -</div></div>
     <div id="info-card"><div id="info-name"><b>File:</b> -</div><div id="info-stats"><b>Polys:</b> 0 | <b>Verts:</b> 0</div></div>
-    <div id="loading-overlay"><div class="spinner"></div><div id="loading-text" style="font-size:13px; color:#e4e4e7;">Parsing Geometry...</div></div>
+    <div id="loading-overlay"><div class="spinner"></div><div id="loading-text" style="font-size:13px; color:#e4e4e7; white-space:pre-line; overflow-wrap:anywhere; max-width:90%;">Parsing Geometry...</div></div>
     <div id="canvas-container"></div>
     <script>
         const container = document.getElementById("canvas-container");
@@ -123,7 +115,7 @@
         };
         let currentMaterial = materials.shimmer, isGridActive = true, isBBoxActive = false, bboxHelper = null;
         let rawDimensions = { x: 0, y: 0, z: 0 }, currentMesh = null, savedObjectGroup = null, objectMaxDim = 100, objectCenterY = 0;
-        
+
         document.getElementById("menu-toggle-btn").addEventListener("click", () => {
             const drawer = document.getElementById("options-drawer");
             drawer.style.display = drawer.style.display === "flex" ? "none" : "flex";
@@ -178,72 +170,128 @@
             });
         });
         document.getElementById("autocenter-btn").addEventListener("click", () => { if (savedObjectGroup) fitCam(savedObjectGroup); });
-        
-        document.getElementById("file-input").addEventListener("change", function(e) {
-            const file = e.target.files[0];
-            if (!file) return;
-            document.getElementById("loading-overlay").style.display = "flex";
-            document.getElementById("options-drawer").style.display = "none";
-            const ext = file.name.split(".").pop().toLowerCase();
-            e.target.value = "";
-            const reader = new FileReader();
-            if (ext === "zip") {
-                document.getElementById("loading-text").innerText = "Extracting ZIP Archive...";
-                reader.onload = async function(ev) {
-                    try {
-                        const zip = new JSZip();
-                        const zipContent = await zip.loadAsync(ev.target.result);
-                        const masterGroup = new THREE.Group();
-                        let totalVerts = 0, count = 0;
-                        const entries = Object.keys(zipContent.files).filter(fn => {
-                            const l = fn.toLowerCase();
-                            return (l.endsWith(".stl") || l.endsWith(".obj")) && !fn.includes("__MACOSX");
-                        });
-                        if (entries.length === 0) throw new Error("No STL/OBJ found in ZIP.");
-                        for (const path of entries) {
-                            const entry = zipContent.files[path];
-                            const subExt = path.split(".").pop().toLowerCase();
-                            document.getElementById("loading-text").innerText = `Loading (${++count}/${entries.length}):\\n` + path.split("/").pop();
-                            if (subExt === "stl") {
-                                const buf = await entry.async("ArrayBuffer");
-                                const geom = new THREE.STLLoader().parse(buf);
-                                geom.computeVertexNormals();
-                                masterGroup.add(new THREE.Mesh(geom, currentMaterial));
-                                totalVerts += geom.attributes.position.count;
-                            } else if (subExt === "obj") {
-                                const txt = await entry.async("Text");
-                                const obj = new THREE.OBJLoader().parse(txt);
-                                obj.traverse(ch => { if (ch.isMesh) { ch.material = currentMaterial; if (ch.geometry) { ch.geometry.computeVertexNormals(); totalVerts += ch.geometry.attributes.position.count; } } });
-                                masterGroup.add(obj);
-                            }
+
+        // ZIP and RAR use separate extractors but share the same mesh parser.
+        const fileInput = document.getElementById("file-input");
+        const overlay = document.getElementById("loading-overlay");
+        const loadingText = document.getElementById("loading-text");
+        const extension = name => name.split(".").pop().toLowerCase();
+        const isModel = name => /\.(stl|obj)$/i.test(name) && !name.split(/[\\/]/).includes("__MACOSX");
+        const yieldToUI = () => new Promise(resolve => setTimeout(resolve, 0));
+        let busy = false;
+        let rarModule = null;
+
+        async function getRARLibrary() {
+            if (!rarModule) {
+                try {
+                    const { Archive } = await import("./vendor/libarchive/libarchive.js");
+                    Archive.init({ workerUrl: new URL("./vendor/libarchive/worker-bundle.js", document.baseURI).href });
+                    rarModule = Archive;
+                } catch (err) {
+                    throw new Error("RAR library could not be loaded. Check that vendor/libarchive contains libarchive.js, worker-bundle.js and libarchive.wasm.");
+                }
+            }
+            return rarModule;
+        }
+
+        function parseMesh(data, ext, group) {
+            let verts = 0;
+            if (ext === "stl") {
+                const geom = new THREE.STLLoader().parse(data);
+                geom.computeVertexNormals();
+                group.add(new THREE.Mesh(geom, currentMaterial));
+                verts = geom.attributes.position.count;
+            } else if (ext === "obj") {
+                const obj = new THREE.OBJLoader().parse(data);
+                obj.traverse(ch => {
+                    if (ch.isMesh) {
+                        ch.material = currentMaterial;
+                        if (ch.geometry) {
+                            ch.geometry.computeVertexNormals();
+                            verts += ch.geometry.attributes.position.count;
                         }
-                        setupScene(masterGroup, file.name, totalVerts);
-                    } catch (err) { alert("ZIP Error: " + err.message); } finally { document.getElementById("loading-overlay").style.display = "none"; }
-                };
-                reader.readAsArrayBuffer(file);
-            } else if (ext === "stl") {
-                document.getElementById("loading-text").innerText = "Parsing STL Geometry...";
-                reader.onload = function(ev) {
-                    try {
-                        const geom = new THREE.STLLoader().parse(ev.target.result);
-                        geom.computeVertexNormals();
-                        const group = new THREE.Group();
-                        group.add(new THREE.Mesh(geom, currentMaterial));
-                        setupScene(group, file.name, geom.attributes.position.count);
-                    } catch (err) { alert("STL Error: " + err.message); } finally { document.getElementById("loading-overlay").style.display = "none"; }
-                };
-                reader.readAsArrayBuffer(file);
-            } else {
-                document.getElementById("loading-text").innerText = "Parsing OBJ Geometry...";
-                reader.onload = function(ev) {
-                    try {
-                        const obj = new THREE.OBJLoader().parse(ev.target.result);
-                        let totalVerts = 0;
-                        obj.traverse(ch => { if (ch.isMesh) { ch.material = currentMaterial; if (ch.geometry) { ch.geometry.computeVertexNormals(); totalVerts += ch.geometry.attributes.position.count; } } });
-                        setupScene(obj, file.name, totalVerts);
-                    } catch (err) { alert("OBJ Error: " + err.message); } finally { document.getElementById("loading-overlay").style.display = "none"; }
-                };
-                reader.readAsText(file);
+                    }
+                });
+                group.add(obj);
+            }
+            return verts;
+        }
+
+        async function loadZIP(file, group) {
+            loadingText.textContent = "Opening ZIP Archive...";
+            const zip = await JSZip.loadAsync(await file.arrayBuffer());
+            const entries = Object.values(zip.files).filter(entry => !entry.dir && isModel(entry.name));
+            if (!entries.length) throw new Error("No STL/OBJ found in ZIP.");
+            let total = 0;
+            for (let i = 0; i < entries.length; i++) {
+                const entry = entries[i];
+                const ext = extension(entry.name);
+                loadingText.textContent = `Loading (${i + 1}/${entries.length}):\n${entry.name.split("/").pop()}`;
+                await yieldToUI();
+                total += parseMesh(await entry.async(ext === "stl" ? "arraybuffer" : "text"), ext, group);
+            }
+            return total;
+        }
+
+        async function loadRAR(file, group) {
+            loadingText.textContent = "Opening RAR Archive...";
+            const Archive = await getRARLibrary();
+            const archive = await Archive.open(file);
+            try {
+                const files = await archive.getFilesArray();
+                const entries = files.filter(entry => entry.file && isModel((entry.path || "") + "/" + entry.file.name));
+                if (!entries.length) throw new Error("No STL/OBJ found in RAR.");
+                let total = 0;
+                for (let i = 0; i < entries.length; i++) {
+                    const entry = entries[i];
+                    const ext = extension(entry.file.name);
+                    loadingText.textContent = `Loading (${i + 1}/${entries.length}):\n${entry.file.name}`;
+                    await yieldToUI();
+                    const extracted = typeof entry.file.extract === "function" ? await entry.file.extract() : entry.file;
+                    total += parseMesh(ext === "stl" ? await extracted.arrayBuffer() : await extracted.text(), ext, group);
+                }
+                return total;
+            } finally {
+                if (typeof archive.close === "function") {
+                    try { await archive.close(); } catch (err) { console.warn("RAR cleanup:", err); }
+                }
+            }
+        }
+
+        fileInput.addEventListener("change", async e => {
+            const file = e.target.files[0];
+            e.target.value = "";
+            if (!file || busy) return;
+            const ext = extension(file.name);
+            if (!["stl", "obj", "zip", "rar"].includes(ext)) {
+                alert("Unsupported file. Choose STL, OBJ, ZIP or RAR.");
+                return;
+            }
+            busy = true;
+            fileInput.disabled = true;
+            overlay.style.display = "flex";
+            document.getElementById("options-drawer").style.display = "none";
+            loadingText.textContent = "Reading File...";
+            const group = new THREE.Group();
+            try {
+                await yieldToUI();
+                let totalVerts;
+                if (ext === "zip") totalVerts = await loadZIP(file, group);
+                else if (ext === "rar") totalVerts = await loadRAR(file, group);
+                else {
+                    loadingText.textContent = `Parsing ${ext.toUpperCase()} Geometry...`;
+                    totalVerts = parseMesh(ext === "stl" ? await file.arrayBuffer() : await file.text(), ext, group);
+                }
+                if (!totalVerts) throw new Error("No valid mesh geometry found.");
+                setupScene(group, file.name, totalVerts);
+            } catch (err) {
+                if (currentMesh !== group) group.traverse(ch => { if (ch.isMesh && ch.geometry) ch.geometry.dispose(); });
+                console.error(err);
+                alert(ext.toUpperCase() + " Error: " + (err.message || String(err)));
+            } finally {
+                overlay.style.display = "none";
+                fileInput.disabled = false;
+                busy = false;
             }
         });
 
@@ -284,7 +332,9 @@
             bboxHelper.visible = isBBoxActive;
             scene.add(bboxHelper);
             fitCam(obj);
-            document.getElementById("info-name").innerHTML = "<b>File:</b> " + filename;
+            const nameNode = document.getElementById("info-name");
+            nameNode.innerHTML = "<b>File:</b> ";
+            nameNode.appendChild(document.createTextNode(filename));
             document.getElementById("info-stats").innerHTML = "<b>Polys:</b> " + Math.floor(vertCount / 3).toLocaleString() + " | <b>Verts:</b> " + vertCount.toLocaleString();
             document.getElementById("info-card").style.display = "block";
             if (isBBoxActive) { document.getElementById("bbox-card").style.display = "block"; updateDims(); }
@@ -300,7 +350,6 @@
             renderer.render(scene, camera);
         }
         animate();
-
         // Telegram Mini App setup (also remains usable in a regular browser).
         if (window.Telegram && window.Telegram.WebApp) {
             window.Telegram.WebApp.ready();
