@@ -15,6 +15,11 @@
         .ui-btn { pointer-events: auto; background: rgba(24, 24, 27, 0.85); backdrop-filter: blur(8px); color: #fff; border: 1px solid rgba(255,255,255,0.15); padding: 8px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
         .ui-btn:active { background: #3b82f6; }
         #file-input { display: none; }
+        #gizmo-toggle { position: absolute; right:12px; top:54px; z-index:11; min-height:38px; }
+        #gizmo-toggle.active { background:#2563eb; border-color:#60a5fa; }
+        #gizmo-toggle:disabled { opacity:.45; }
+        #gizmo-hint { position:absolute; top:100px; right:12px; z-index:10; font-size:11px; color:#d4d4d8; background:rgba(24,24,27,.86); padding:6px 9px; border-radius:6px; pointer-events:none; display:none; }
+        #canvas-container canvas { touch-action:none !important; }
         #options-drawer { position: absolute; top: 52px; left: 12px; z-index: 10; width: 280px; max-width: calc(100vw - 24px); background: rgba(18, 18, 20, 0.92); backdrop-filter: blur(12px); border-radius: 10px; padding: 12px; display: none; flex-direction: column; gap: 8px; border: 1px solid rgba(255,255,255,0.12); box-shadow: 0 8px 24px rgba(0,0,0,0.6); max-height: calc(100vh - 120px); overflow-y: auto; }
         .row-group { display: flex; gap: 6px; align-items: center; justify-content: space-between; }
         .row-group label { font-size: 11px; font-weight: 600; color: #9ca3af; }
@@ -25,6 +30,11 @@
         .view-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
         .view-btn { background: #27272a; border: 1px solid #3f3f46; color: #d4d4d8; font-size: 10px; padding: 6px; border-radius: 5px; cursor: pointer; text-align: center; }
         .view-btn:active { background: #2563eb; color: #fff; }
+        .rotation-grid { display: grid; grid-template-columns: 22px repeat(2, minmax(0, 1fr)); gap: 5px; align-items: center; }
+        .rotation-grid .view-btn { min-height: 36px; font-size: 12px; touch-action: manipulation; }
+        .axis-label { font-weight: 700; text-align: center; font-size: 12px; }
+        .rotate-reset { min-height: 34px; touch-action: manipulation; }
+        .view-btn:disabled, .rotate-reset:disabled { opacity: .45; cursor: default; }
         #info-card { position: absolute; bottom: 12px; left: 12px; z-index: 10; background: rgba(18, 18, 20, 0.85); backdrop-filter: blur(8px); padding: 8px 12px; border-radius: 8px; font-size: 11px; border: 1px solid rgba(255,255,255,0.1); display: none; max-width: calc(100vw - 24px); overflow-wrap: anywhere; }
         #bbox-card { position: absolute; bottom: 60px; left: 12px; z-index: 10; background: rgba(6, 78, 59, 0.85); backdrop-filter: blur(8px); padding: 8px 12px; border-radius: 8px; font-size: 11px; border: 1px solid rgba(16, 185, 129, 0.3); color: #34d399; display: none; }
         #loading-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); display: none; justify-content: center; align-items: center; flex-direction: column; z-index: 30; text-align: center; }
@@ -33,6 +43,7 @@
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/TransformControls.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/STLLoader.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
@@ -43,6 +54,8 @@
         <input type="file" id="file-input" accept="*/*">
         <button class="ui-btn" id="menu-toggle-btn">⚙️ Menu</button>
     </div>
+    <button class="ui-btn" id="gizmo-toggle" disabled aria-pressed="false">⟳ Gizmo: Off</button>
+    <div id="gizmo-hint">90° snap · Drag a ring</div>
     <div id="options-drawer">
         <div class="row-group">
             <label>MATERIAL</label>
@@ -71,6 +84,20 @@
             <button class="view-btn" id="view-left">Left</button><button class="view-btn" id="view-right">Right</button>
             <button class="view-btn" id="view-top">Top</button><button class="view-btn" id="view-bottom">Bottom</button>
         </div>
+        <div style="font-size: 10px; font-weight: bold; color: #9ca3af; margin-top: 8px;">MODEL ROTATION · 90° SNAP</div>
+        <div class="rotation-grid">
+            <span class="axis-label" style="color:#f87171">X</span>
+            <button class="view-btn rotation-btn" data-axis="x" data-step="-1" disabled aria-label="Rotate model minus 90 degrees around X">−90°</button>
+            <button class="view-btn rotation-btn" data-axis="x" data-step="1" disabled aria-label="Rotate model plus 90 degrees around X">+90°</button>
+            <span class="axis-label" style="color:#4ade80">Y</span>
+            <button class="view-btn rotation-btn" data-axis="y" data-step="-1" disabled aria-label="Rotate model minus 90 degrees around Y">−90°</button>
+            <button class="view-btn rotation-btn" data-axis="y" data-step="1" disabled aria-label="Rotate model plus 90 degrees around Y">+90°</button>
+            <span class="axis-label" style="color:#60a5fa">Z</span>
+            <button class="view-btn rotation-btn" data-axis="z" data-step="-1" disabled aria-label="Rotate model minus 90 degrees around Z">−90°</button>
+            <button class="view-btn rotation-btn" data-axis="z" data-step="1" disabled aria-label="Rotate model plus 90 degrees around Z">+90°</button>
+        </div>
+        <button class="btn-toggle rotate-reset" id="rotation-reset-btn" disabled>Reset Model Rotation</button>
+        <div style="font-size:10px; color:#9ca3af;">Rotates all parts together using the scene axes. The source file is unchanged.</div>
         <button class="ui-btn" id="autocenter-btn" style="background:#2563eb; text-align:center; margin-top:4px;">🎯 Auto-Center & Fit</button>
     </div>
     <div id="bbox-card"><div id="dim-x"><b>W:</b> -</div><div id="dim-y"><b>H:</b> -</div><div id="dim-z"><b>D:</b> -</div></div>
@@ -87,6 +114,18 @@
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         container.appendChild(renderer.domElement);
+        // Register the transform controls first, so they can claim a ring drag
+        // before the camera orbit handler sees the same pointer event.
+        const gizmo = typeof THREE.TransformControls === "function" ?
+            new THREE.TransformControls(camera, renderer.domElement) : null;
+        if (gizmo) {
+            gizmo.setMode("rotate");
+            gizmo.setSpace("world");
+            gizmo.setRotationSnap(Math.PI / 2);
+            gizmo.setSize(1.55 * Math.min(1, window.innerWidth / window.innerHeight * 1.65));
+            gizmo.enabled = false;
+            scene.add(gizmo);
+        }
         const controls = new THREE.OrbitControls(camera, renderer.domElement);
         controls.enableDamping = true;
         controls.dampingFactor = 0.05;
@@ -170,6 +209,94 @@
             });
         });
         document.getElementById("autocenter-btn").addEventListener("click", () => { if (savedObjectGroup) fitCam(savedObjectGroup); });
+
+        // A dedicated center pivot rotates the complete assembly without
+        // changing the geometry, the source files or the individual parts.
+        const rotationAxes = {
+            x: new THREE.Vector3(1, 0, 0),
+            y: new THREE.Vector3(0, 1, 0),
+            z: new THREE.Vector3(0, 0, 1)
+        };
+        const rotationButtons = document.querySelectorAll(".rotation-btn");
+        const rotationReset = document.getElementById("rotation-reset-btn");
+        const gizmoToggle = document.getElementById("gizmo-toggle");
+        const gizmoHint = document.getElementById("gizmo-hint");
+        let gizmoRequested = false;
+        function syncGizmo() {
+            const active = !!(gizmo && savedObjectGroup && gizmoRequested);
+            if (gizmo) {
+                if (active) gizmo.attach(savedObjectGroup);
+                else gizmo.detach();
+                gizmo.enabled = active;
+            }
+            gizmoToggle.disabled = !gizmo || !savedObjectGroup;
+            gizmoToggle.classList.toggle("active", active);
+            gizmoToggle.setAttribute("aria-pressed", String(active));
+            gizmoToggle.textContent = !gizmo ? "Gizmo unavailable" : "⟳ Gizmo: " + (active ? "On" : "Off");
+            gizmoHint.style.display = active ? "block" : "none";
+            gizmoHint.textContent = "90° snap · Drag a ring";
+        }
+        gizmoToggle.addEventListener("click", () => {
+            if (!savedObjectGroup || !gizmo || gizmo.dragging) return;
+            gizmoRequested = !gizmoRequested;
+            syncGizmo();
+            document.getElementById("options-drawer").style.display = "none";
+        });
+        function setRotationEnabled(enabled) {
+            rotationButtons.forEach(button => { button.disabled = !enabled; });
+            rotationReset.disabled = !enabled;
+            syncGizmo();
+        }
+        function refreshModelBounds() {
+            if (!savedObjectGroup) return;
+            savedObjectGroup.updateMatrixWorld(true);
+            const box = new THREE.Box3().setFromObject(savedObjectGroup);
+            const size = box.getSize(new THREE.Vector3());
+            rawDimensions = { x: size.x, y: size.y, z: size.z };
+            objectMaxDim = Math.max(size.x, size.y, size.z);
+            objectCenterY = savedObjectGroup.position.y;
+            // Keep the rotation pivot fixed and reposition the visual floor
+            // under the rotated assembly, rather than moving the assembly.
+            gridHelper.position.y = box.min.y;
+            if (bboxHelper) bboxHelper.update();
+            updateDims();
+        }
+        function updateModelOrientation(axis, step) {
+            if (!savedObjectGroup || (gizmo && gizmo.dragging)) return;
+            if (axis === null) savedObjectGroup.quaternion.identity();
+            else savedObjectGroup.quaternion.premultiply(
+                new THREE.Quaternion().setFromAxisAngle(rotationAxes[axis], step * Math.PI / 2)
+            ).normalize();
+            refreshModelBounds();
+        }
+        rotationButtons.forEach(button => button.addEventListener("click", () => {
+            updateModelOrientation(button.dataset.axis, Number(button.dataset.step));
+        }));
+        rotationReset.addEventListener("click", () => updateModelOrientation(null, 0));
+        if (gizmo) {
+            gizmo.addEventListener("dragging-changed", event => {
+                controls.enabled = !event.value;
+                gizmoToggle.disabled = event.value;
+                if (event.value) {
+                    // Flush pending camera damping before a model rotation.
+                    const damping = controls.enableDamping;
+                    controls.enableDamping = false;
+                    controls.update();
+                    controls.enableDamping = damping;
+                } else {
+                    refreshModelBounds();
+                    gizmoHint.textContent = "90° snap · Drag a ring";
+                }
+            });
+            gizmo.addEventListener("objectChange", () => {
+                const deg = Math.round(THREE.MathUtils.radToDeg(gizmo.rotationAngle));
+                gizmoHint.textContent = `${gizmo.axis || ""} · ${deg}°`;
+                // Update the cage only on release to minimize per-frame work.
+            });
+            document.addEventListener("pointercancel", () => {
+                if (gizmo.dragging) gizmo.pointerUp({button:0});
+            });
+        }
 
         // ZIP and RAR use separate extractors but share the same mesh parser.
         const fileInput = document.getElementById("file-input");
@@ -298,16 +425,18 @@
         function clearMesh() {
             if (bboxHelper) { scene.remove(bboxHelper); if (bboxHelper.geometry) bboxHelper.geometry.dispose(); if (bboxHelper.material) bboxHelper.material.dispose(); bboxHelper = null; }
             if (currentMesh) {
-                scene.remove(currentMesh);
+                if (gizmo) gizmo.detach();
+                scene.remove(savedObjectGroup || currentMesh);
                 currentMesh.traverse(ch => { if (ch.isMesh && ch.geometry) ch.geometry.dispose(); });
                 currentMesh = null; savedObjectGroup = null;
+                setRotationEnabled(false);
             }
         }
         function fitCam(obj) {
             const box = new THREE.Box3().setFromObject(obj);
             const size = box.getSize(new THREE.Vector3());
             objectMaxDim = Math.max(size.x, size.y, size.z);
-            objectCenterY = size.y * 0.5;
+            objectCenterY = obj.position.y;
             const z = Math.abs(objectMaxDim / 2 / Math.tan((camera.fov * Math.PI / 180) / 2)) * 1.8;
             camera.position.set(0, objectCenterY, z);
             camera.lookAt(0, objectCenterY, 0);
@@ -322,16 +451,24 @@
             obj.position.x -= center.x;
             obj.position.z -= center.z;
             obj.position.y -= box.min.y;
-            scene.add(obj);
+            obj.updateMatrixWorld(true);
+            const pivotCenter = new THREE.Box3().setFromObject(obj).getCenter(new THREE.Vector3());
+            const pivot = new THREE.Group();
+            pivot.position.copy(pivotCenter);
+            obj.position.sub(pivotCenter);
+            pivot.add(obj);
+            scene.add(pivot);
             currentMesh = obj;
-            savedObjectGroup = obj;
-            const finalBox = new THREE.Box3().setFromObject(obj);
+            savedObjectGroup = pivot;
+            const finalBox = new THREE.Box3().setFromObject(pivot);
             const size = finalBox.getSize(new THREE.Vector3());
             rawDimensions = { x: size.x, y: size.y, z: size.z };
-            bboxHelper = new THREE.BoxHelper(obj, 0x34d399);
+            bboxHelper = new THREE.BoxHelper(pivot, 0x34d399);
             bboxHelper.visible = isBBoxActive;
             scene.add(bboxHelper);
-            fitCam(obj);
+            gridHelper.position.y = finalBox.min.y;
+            fitCam(pivot);
+            setRotationEnabled(true);
             const nameNode = document.getElementById("info-name");
             nameNode.innerHTML = "<b>File:</b> ";
             nameNode.appendChild(document.createTextNode(filename));
@@ -343,10 +480,11 @@
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
+            if (gizmo) gizmo.setSize(1.55 * Math.min(1, window.innerWidth / window.innerHeight * 1.65));
         });
         function animate() {
             requestAnimationFrame(animate);
-            controls.update();
+            if (!gizmo || !gizmo.dragging) controls.update();
             renderer.render(scene, camera);
         }
         animate();
