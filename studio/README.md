@@ -21,3 +21,6 @@ The build fetches the MIT-licensed Printproof parser at commit 89be547cb79a2e766
 
 ## Validation required before merge
 Run real Bambu, Orca, Prusa, standard-color and multiplate examples; compare paint boundaries and placement with the originating slicer. Verify archive handling, exported images, animation, and large-model memory on the user's Android device. Generic formats that omit physical units (OBJ/FBX) have unverified scale; STL assumes mm. This is not a universal 3MF editor or a slicer.
+
+## Browser smoke tests
+After building, run `npx playwright install chromium` and `npm run test:browser`. The test uses the upstream MIT-licensed 3MF examples, tests a standard-color 3MF, a real multipalette Bambu/Orca-family file and a Prusa file, verifies PNG, GIF, GLB and unchanged original 3MF downloads, and records screenshots. It does not replace Android device testing.

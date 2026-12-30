@@ -90,7 +90,7 @@ function addModel(group,name,unitLabel){
  if(!count)throw Error('No renderable triangles found.');
  disposeRaw();raw=group;normalizer.scale.setScalar(1);normalizer.position.set(0,0,0);pivot.rotation.set(0,0,0);normalizer.add(raw);
  raw.traverse(o=>{if(o.isMesh)originalMaterials.set(o,o.material)});
- raw.updateMatrixWorld(true);
+ normalizer.updateWorldMatrix(true,true);
  const box=new THREE.Box3().setFromObject(raw),size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3()),long=Math.max(size.x,size.y,size.z);
  if(!Number.isFinite(long)||long<=0){disposeRaw();throw Error('Invalid model bounds.')}
  const scale=2.5/long;normalizer.scale.setScalar(scale);normalizer.position.set(-center.x*scale,-box.min.y*scale,-center.z*scale);normalizer.updateMatrixWorld(true);
@@ -107,6 +107,8 @@ function plate(id){
 }
 const units={micron:1e-6,millimeter:1e-3,centimeter:1e-2,inch:.0254,foot:.3048,meter:1};
 async function parseModel(file){
+ // Do not leave a previous model connected to a failed import's export metadata.
+ disposeRaw();updateButtons();$('fileName').textContent='Opening '+file.name;$('details').textContent='';
  const ext=extension(file.name);activeName=file.name;format=ext;originalFile=ext==='3mf'?file:null;parsed=null;$('plateRow').hidden=true;$('palette').replaceChildren();
  const bytes=await file.arrayBuffer();let g;
  if(ext==='3mf'){
@@ -158,20 +160,20 @@ $('open').onclick=()=>$('file').click();$('file').onchange=e=>{const f=e.target.
 $('archiveSelect').onchange=()=>runLoad(async()=>parseModel(await archiveEntries[+$('archiveSelect').value].extract()));
 $('plateSelect').onchange=()=>runLoad(async()=>plate($('plateSelect').value));
 $('panelToggle').onclick=()=>panel.hidden=!panel.hidden;
-$('preset').onchange=preset;$('style').onchange=applyStyle;$('roughness').oninput=applyStyle;
+$('preset').onchange=preset;$('style').onchange=applyStyle;$('roughness').onchange=applyStyle;
 for(const id of ['background','groundColor','floor','shadows','light','fill','azimuth'])$(id).oninput=applyLighting;
 $('cameraMode').onchange=()=>{setCamera($('cameraMode').value);fit()};
 $('fit').onclick=()=>fit();$('front').onclick=()=>fit(true);
 $('rotateX').onclick=()=>{if(raw){raw.rotateX(Math.PI/2);reframe()}};
 $('rotateY').onclick=()=>{if(raw){raw.rotateY(Math.PI/2);reframe()}};
-function reframe(){normalizer.position.set(0,0,0);normalizer.scale.setScalar(1);raw.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(raw),c=b.getCenter(new THREE.Vector3()),s=b.getSize(new THREE.Vector3());const f=2.5/Math.max(s.x,s.y,s.z);normalizer.scale.setScalar(f);normalizer.position.set(-c.x*f,-b.min.y*f,-c.z*f);normalizer.updateMatrixWorld(true);fit()}
+function reframe(){spinning=false;pivot.rotation.set(0,0,0);normalizer.position.set(0,0,0);normalizer.scale.setScalar(1);normalizer.updateWorldMatrix(true,true);const b=new THREE.Box3().setFromObject(raw),c=b.getCenter(new THREE.Vector3()),s=b.getSize(new THREE.Vector3());const f=2.5/Math.max(s.x,s.y,s.z);normalizer.scale.setScalar(f);normalizer.position.set(-c.x*f,-b.min.y*f,-c.z*f);normalizer.updateMatrixWorld(true);fit()}
 $('duration').oninput=()=>$('seconds').value=$('duration').value+'s';
 $('spin').onclick=()=>{if(raw)spinning=!spinning;$('spin').textContent=spinning?'Pause turntable':'Play turntable'};
 $('stopSpin').onclick=()=>{spinning=false;pivot.rotation.y=0;$('spin').textContent='Play turntable'};
 function updateButtons(){for(const id of ['fit','front','rotateX','rotateY','spin','stopSpin','png','jpg','webp','gif','glb'])$(id).disabled=!raw||busy;$('original').disabled=!raw||!originalFile||busy}
 function download(blob,name){const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000)}
 function stem(){return activeName.replace(/\.[^.]+$/,'')||'model'}
-function renderSize(cap=4096){const side=Math.min(cap,+$('resolution').value,renderer.capabilities.maxTextureSize),a=+$('aspect').value;return a>=1?[side,Math.round(side/a)]:[Math.round(side*a),side]}
+function renderSize(cap=4096){const gl=renderer.getContext();const side=Math.min(cap,+$('resolution').value,renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)),a=+$('aspect').value;return a>=1?[side,Math.round(side/a)]:[Math.round(side*a),side]}
 function canvasBlob(type,quality){return new Promise((res,rej)=>renderer.domElement.toBlob(b=>b?res(b):rej(Error('Image export failed')),type,quality))}
 async function withCapture(fn,{cap=4096,transparent=false}={}){
  if(!raw||busy)return;const wasSpin=spinning, angle=pivot.rotation.y,bg=scene.background,vis=floor.visible,zoom=camera.zoom;
